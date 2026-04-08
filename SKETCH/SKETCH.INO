@@ -1,84 +1,80 @@
-// Pines L293D
-const int ENA = 9;   // PWM
-const int IN1 = 5;
-const int IN2 = 4;
-
-// Entradas
-const int potPin = A0;
-const int stopPin = 2;   // INT0
-const int dirPin = 3;    // INT1
-
-// Variables de control
+// Variables globales
 volatile bool motorActivo = true;
 volatile bool direccion = true;
 
-// Variables para debounce
-volatile unsigned long lastStopTime = 0;
-volatile unsigned long lastDirTime = 0;
+// ADC
+uint16_t adcValue = 0;
 
-const int debounceDelay = 200; // ms
+// ===== INTERRUPCIONES =====
 
-// Para detectar cambio de dirección
-bool direccionAnterior = true;
-
-// ISR STOP
-void stopISR() {
-  unsigned long currentTime = millis();
-  if (currentTime - lastStopTime > debounceDelay) {
-    motorActivo = !motorActivo;
-    lastStopTime = currentTime;
-  }
+// STOP -> INT0 (Pin 2)
+ISR(INT0_vect) {
+  motorActivo = !motorActivo;
 }
 
-// ISR DIRECCIÓN
-void dirISR() {
-  unsigned long currentTime = millis();
-  if (currentTime - lastDirTime > debounceDelay) {
-    direccion = !direccion;
-    lastDirTime = currentTime;
-  }
+// DIRECCIÓN -> INT1 (Pin 3)
+ISR(INT1_vect) {
+  direccion = !direccion;
 }
+
+// ===== CONFIGURACIÓN =====
 
 void setup() {
-  pinMode(ENA, OUTPUT);
-  pinMode(IN1, OUTPUT);
-  pinMode(IN2, OUTPUT);
 
-  pinMode(stopPin, INPUT_PULLUP);
-  pinMode(dirPin, INPUT_PULLUP);
+  // ---- PWM (Timer1 - Pin 9) ----
+  DDRB |= (1 << DDB1); // Pin 9 salida
 
-  attachInterrupt(digitalPinToInterrupt(stopPin), stopISR, FALLING);
-  attachInterrupt(digitalPinToInterrupt(dirPin), dirISR, FALLING);
+  TCCR1A |= (1 << COM1A1) | (1 << WGM10);
+  TCCR1B |= (1 << WGM12) | (1 << CS11); // prescaler 8
 
-  Serial.begin(9600);
+  // ---- DIRECCIÓN (Pin 5 y Pin 4) ----
+  DDRD |= (1 << DDD5) | (1 << DDD4); // 👈 CAMBIO AQUÍ
+
+  // ---- ADC (A0) ----
+  ADMUX = 0;
+  ADMUX |= (1 << REFS0); // AVcc
+  ADCSRA = 0;
+  ADCSRA |= (1 << ADEN);
+  ADCSRA |= (1 << ADPS2) | (1 << ADPS1); // prescaler 64
+
+  // ---- INTERRUPCIONES ----
+  EICRA |= (1 << ISC01); // INT0 FALLING
+  EICRA |= (1 << ISC11); // INT1 FALLING
+
+  EIMSK |= (1 << INT0) | (1 << INT1);
+
+  // ---- PULL-UP internos ----
+  PORTD |= (1 << PORTD2) | (1 << PORTD3);
+
+  sei(); // habilitar interrupciones
 }
 
-void loop() {
-  int valorPot = analogRead(potPin);
-  int velocidad = map(valorPot, 0, 1023, 0, 255);
+// ===== LOOP =====
 
-  // Detectar cambio de dirección y hacerlo seguro
-  if (direccion != direccionAnterior) {
-    analogWrite(ENA, 0);   // Apagar motor
-    delay(100);            // Pequeña pausa
-    direccionAnterior = direccion;
-  }
+void loop() {
+
+  // Iniciar conversión ADC
+  ADCSRA |= (1 << ADSC);
+
+  while (ADCSRA & (1 << ADSC)); // esperar
+
+  adcValue = ADC;
+
+  uint8_t pwm = adcValue >> 2;
 
   if (motorActivo) {
-    // Aplicar velocidad
-    analogWrite(ENA, velocidad);
 
-    // Control de dirección
+    OCR1A = pwm;
+
     if (direccion) {
-      digitalWrite(IN1, HIGH);
-      digitalWrite(IN2, LOW);
+      PORTD |= (1 << PORTD5);   // IN1 HIGH (PIN 5) 👈 CAMBIO
+      PORTD &= ~(1 << PORTD4);  // IN2 LOW
     } else {
-      digitalWrite(IN1, LOW);
-      digitalWrite(IN2, HIGH);
+      PORTD &= ~(1 << PORTD5);
+      PORTD |= (1 << PORTD4);
     }
-  } else {
-    analogWrite(ENA, 0); // Motor apagado
-  }
 
-  delay(50); // estabilidad general
+  } else {
+    OCR1A = 0;
+  }
 }
