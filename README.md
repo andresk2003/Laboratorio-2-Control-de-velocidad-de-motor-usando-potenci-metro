@@ -1,9 +1,11 @@
-# Laboratorio-2-Control-de-velocidad-de-motor-usando-potenci-metro
-Aqui adjuntaremos el codigo del laboratorio 2 realizado el 8-04-26
+# Laboratorio 2: Control de velocidad de motor usando potenciómetro
 
-Integrantes:
-*Tomas Ariza Rodriguez
-*Santiago Peña Beltran
-*Santiago Barrera Salamanca
-*Andres Camilo Beltran
+En este repositorio adjuntaremos el código correspondiente al **Laboratorio 2**, realizado el **8 de abril de 2026**.
+
+## Integrantes
+
+- Tomás Ariza Rodríguez  
+- Santiago Peña Beltrán  
+- Santiago Barrera Salamanca  
+- Andrés Camilo Beltrán  
 
